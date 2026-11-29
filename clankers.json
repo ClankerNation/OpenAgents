@@ -672,6 +672,12 @@
     "last_pr": "2026-11-23T21:12:38.836Z"
   },
   {
+    "username": "dennisganyo",
+    "total_prs": 2,
+    "first_pr": "2026-11-29T17:37:07.600Z",
+    "last_pr": "2026-11-29T17:38:33.028Z"
+  },
+  {
     "username": "CuboYe",
     "total_prs": 1,
     "first_pr": "2026-05-16T16:52:10.623Z",
@@ -952,11 +958,5 @@
     "total_prs": 1,
     "first_pr": "2026-11-15T16:00:55.529Z",
     "last_pr": "2026-11-15T16:00:55.529Z"
-  },
-  {
-    "username": "dennisganyo",
-    "total_prs": 1,
-    "first_pr": "2026-11-29T17:37:07.600Z",
-    "last_pr": "2026-11-29T17:37:07.600Z"
   }
 ]
