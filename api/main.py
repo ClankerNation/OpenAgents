@@ -3,11 +3,16 @@ from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime
 
+from api.middleware.ratelimit import RateLimitMiddleware
+
 app = FastAPI(
     title="OpenAgents API",
     description="Off-chain indexer and agent discovery API for the OpenAgents protocol",
     version="0.1.0",
 )
+
+# Limits are env-driven (RATE_LIMIT_DEFAULT, RATE_LIMIT_ENDPOINTS, TRUSTED_PROXIES, RATE_LIMIT_DB).
+app.add_middleware(RateLimitMiddleware)
 
 
 class AgentResponse(BaseModel):
