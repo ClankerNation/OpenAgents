@@ -16,13 +16,16 @@ from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime
 
+from .cors import configure_cors
+from .routes import agents as agent_routes
+
 app = FastAPI(
     title="OpenAgents API",
     description="Off-chain indexer and agent discovery API for the OpenAgents protocol",
     version="0.1.0",
 )
 
-from .routes import agents as agent_routes
+configure_cors(app)
 app.include_router(agent_routes.router)
 
 
