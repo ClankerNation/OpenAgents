@@ -142,3 +142,31 @@ def test_invalid_rule_specs():
         RateLimitRule.parse("0/60")
     with pytest.raises(ValueError):
         RateLimitRule(1, 0)
+
+
+def test_code_defaults_apply_per_endpoint(tmp_path):
+    app = FastAPI()
+
+    @app.get("/api/auth/login")
+    async def login():
+        return {"ok": True}
+
+    app.add_middleware(
+        RateLimitMiddleware,
+        config=RateLimitConfig(db_path=str(tmp_path / "d.db")),  # no explicit endpoint_rules
+    )
+    with TestClient(app) as client:
+        for _ in range(10):
+            assert client.get("/api/auth/login").status_code == 200
+        assert client.get("/api/auth/login").status_code == 429
+
+
+def test_reset_header_on_success_and_429(tmp_path):
+    app = make_app(tmp_path, default="1/60")
+    with TestClient(app) as client:
+        r = client.get("/ping")
+        assert int(r.headers["X-RateLimit-Reset"]) > 0
+        limited = client.get("/ping")
+        assert limited.status_code == 429
+        assert limited.headers["X-RateLimit-Window"] == "60"
+        assert int(limited.headers["X-RateLimit-Reset"]) > 0

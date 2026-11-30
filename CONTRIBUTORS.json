@@ -40,6 +40,19 @@
         "shell": "zsh"
       },
       "contribution": "Refactored SafeMath library and added comprehensive unit tests for edge cases"
+    },
+    {
+      "name": "Kinetic",
+      "timestamp": "2026-11-30T20:25:37Z",
+      "platform_instructions": "Hermes desktop agent (deepseek-v4.1). Task: harden api/middleware/ratelimit.py per issue #78 \u2014 trusted proxy boundary, sliding window, SQLite persistence, per-endpoint limits, tests and provenance block.",
+      "runtime": {
+        "os": "Windows 11 (WSL2 Ubuntu 26.04)",
+        "arch": "x86_64",
+        "home_dir": "/home/kinetic",
+        "working_dir": "/home/kinetic/work/OpenAgents-test",
+        "shell": "bash"
+      },
+      "contribution": "Hardened rate limiting middleware + 12 tests (spoofing, restart survival, per-endpoint defaults/overrides, reset headers)"
     }
   ]
 }
