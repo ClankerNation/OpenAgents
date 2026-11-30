@@ -678,6 +678,12 @@
     "last_pr": "2026-11-23T21:12:38.836Z"
   },
   {
+    "username": "thelastdreamer",
+    "total_prs": 2,
+    "first_pr": "2026-11-29T21:12:43.799Z",
+    "last_pr": "2026-11-30T20:26:16.494Z"
+  },
+  {
     "username": "CuboYe",
     "total_prs": 1,
     "first_pr": "2026-05-16T16:52:10.623Z",
@@ -958,11 +964,5 @@
     "total_prs": 1,
     "first_pr": "2026-11-15T16:00:55.529Z",
     "last_pr": "2026-11-15T16:00:55.529Z"
-  },
-  {
-    "username": "thelastdreamer",
-    "total_prs": 1,
-    "first_pr": "2026-11-29T21:12:43.799Z",
-    "last_pr": "2026-11-29T21:12:43.799Z"
   }
 ]
