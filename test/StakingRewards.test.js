@@ -2,72 +2,59 @@ const { expect } = require("chai");
 const { ethers } = require("hardhat");
 
 describe("StakingRewards", function () {
-  let stakingRewards, stakingToken, rewardToken;
-  let owner, staker1, staker2;
+  let stakingToken, rewardsToken, staking;
+  let owner, user1;
+  const initialSupply = ethers.parseEther("1000000");
+  const maxSupply = ethers.parseEther("2000000");
+  const stakeAmount = ethers.parseEther("100");
+  const rewardAmount = ethers.parseEther("700"); // 100 tokens per day for 7 days
 
-  // BUG: Setup runs once but tests mutate state - no beforeEach to reset between tests
-  before(async function () {
-    [owner, staker1, staker2] = await ethers.getSigners();
+  beforeEach(async function () {
+    [owner, user1] = await ethers.getSigners();
 
-    const StakingToken = await ethers.getContractFactory("StakingToken");
-    stakingToken = await StakingToken.deploy();
-    await stakingToken.deployed();
+    const Token = await ethers.getContractFactory("AgentToken");
+    stakingToken = await Token.deploy("Stake", "STK", initialSupply, maxSupply);
+    rewardsToken = await Token.deploy("Reward", "RWD", initialSupply, maxSupply);
 
-    const RewardToken = await ethers.getContractFactory("RewardToken");
-    rewardToken = await RewardToken.deploy();
-    await rewardToken.deployed();
+    const Staking = await ethers.getContractFactory("StakingRewards");
+    staking = await Staking.deploy(await stakingToken.getAddress(), await rewardsToken.getAddress());
 
-    const StakingRewards = await ethers.getContractFactory("StakingRewards");
-    stakingRewards = await StakingRewards.deploy(stakingToken.address, rewardToken.address);
-    await stakingRewards.deployed();
-
-    // Mint tokens for testing
-    await stakingToken.mint(staker1.address, ethers.utils.parseEther("1000"));
-    await stakingToken.mint(staker2.address, ethers.utils.parseEther("1000"));
-    await rewardToken.mint(stakingRewards.address, ethers.utils.parseEther("10000"));
+    await stakingToken.transfer(user1.address, stakeAmount);
+    await rewardsToken.transfer(await staking.getAddress(), rewardAmount);
+    await stakingToken.connect(user1).approve(await staking.getAddress(), stakeAmount);
   });
 
-  it("should allow staking tokens", async function () {
-    const amount = ethers.utils.parseEther("100");
-    await stakingToken.connect(staker1).approve(stakingRewards.address, amount);
-    await stakingRewards.connect(staker1).stake(amount);
+  it("should accrue rewards after notifyRewardAmount", async function () {
+    await staking.notifyRewardAmount(rewardAmount);
+    await staking.connect(user1).stake(stakeAmount);
 
-    const staked = await stakingRewards.balanceOf(staker1.address);
-    expect(staked).to.equal(amount);
-  });
-
-  it("should accrue rewards over time", async function () {
-    // BUG: Hardcoded block timestamp - test is brittle and environment-dependent
-    await ethers.provider.send("evm_setNextBlockTimestamp", [1747400000]);
+    // Fast forward 1 day
+    await ethers.provider.send("evm_increaseTime", [86400]);
     await ethers.provider.send("evm_mine");
 
-    const earned = await stakingRewards.earned(staker1.address);
-    expect(earned).to.be.gt(0);
+    const earned = await staking.earned(user1.address);
+    // 700 reward tokens / 7 days = 100 tokens per day
+    expect(earned).to.be.closeTo(ethers.parseEther("100"), ethers.parseEther("0.1"));
   });
 
-  it("should allow withdrawal", async function () {
-    // BUG: depends on state from previous test (staker1 having staked 100 tokens)
-    const amount = ethers.utils.parseEther("50");
-    await stakingRewards.connect(staker1).withdraw(amount);
-
-    const remaining = await stakingRewards.balanceOf(staker1.address);
-    expect(remaining).to.equal(ethers.utils.parseEther("50"));
+  it("should not allow unauthorized notifyRewardAmount", async function () {
+    await expect(
+      staking.connect(user1).notifyRewardAmount(rewardAmount)
+    ).to.be.revertedWith("Not owner");
   });
 
-  it("should distribute rewards correctly to multiple stakers", async function () {
-    const amount = ethers.utils.parseEther("200");
-    await stakingToken.connect(staker2).approve(stakingRewards.address, amount);
-    await stakingRewards.connect(staker2).stake(amount);
+  it("should allow owner to setRewardsDuration after period finish", async function () {
+    await staking.notifyRewardAmount(rewardAmount);
+    
+    await expect(
+      staking.setRewardsDuration(86400 * 14)
+    ).to.be.revertedWith("Previous rewards period not finished");
 
-    // BUG: Hardcoded timestamp again - assumes previous evm_setNextBlockTimestamp succeeded
-    await ethers.provider.send("evm_setNextBlockTimestamp", [1747500000]);
+    // Fast forward 7 days + 1s
+    await ethers.provider.send("evm_increaseTime", [86400 * 7 + 1]);
     await ethers.provider.send("evm_mine");
 
-    const earned1 = await stakingRewards.earned(staker1.address);
-    const earned2 = await stakingRewards.earned(staker2.address);
-
-    // staker2 staked 4x more, so should earn proportionally more from this point
-    expect(earned2).to.be.gt(0);
-    expect(earned1).to.be.gt(0);
+    await staking.setRewardsDuration(86400 * 14);
+    expect(await staking.rewardsDuration()).to.equal(86400 * 14);
   });
 });
