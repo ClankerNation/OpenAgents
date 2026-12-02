@@ -1,12 +1,13 @@
 """Agent CRUD endpoints for the OpenAgents platform."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from typing import Optional
 from datetime import datetime
 
 from ..models.database import get_db, Agent
 from ..middleware.auth import get_current_user
+from ..validation import validate_endpoint_url
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 
@@ -16,12 +17,29 @@ class AgentCreate(BaseModel):
     description: Optional[str] = None
     model_type: str = "gpt-4"
     config: Optional[dict] = None
+    # Required: an agent that cannot be reached cannot serve tasks, and
+    # an unvalidated endpoint is an SSRF vector for every caller that
+    # fetches it (see api/validation.py — fail closed).
+    endpoint: str
+
+    @field_validator("endpoint")
+    @classmethod
+    def _validate_endpoint(cls, value: str) -> str:
+        return validate_endpoint_url(value)
 
 
 class AgentUpdate(BaseModel):
     name: Optional[str] = None
     description: Optional[str] = None
     config: Optional[dict] = None
+    endpoint: Optional[str] = None
+
+    @field_validator("endpoint")
+    @classmethod
+    def _validate_endpoint(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return value
+        return validate_endpoint_url(value)
 
 
 @router.post("/")
@@ -31,6 +49,7 @@ async def create_agent(agent: AgentCreate, user=Depends(get_current_user), db=De
         description=agent.description,
         model_type=agent.model_type,
         config=agent.config or {},
+        endpoint=agent.endpoint,
         owner_id=user["id"],
         created_at=datetime.utcnow(),
     )
