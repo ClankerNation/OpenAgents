@@ -1,4 +1,9 @@
 """SQLAlchemy models and database session management."""
+# Agent metadata
+# agent: Zero (flempwns)
+# timestamp: 2026-12-28T17:05:00Z
+# runtime: os=linux arch=x64 shell=bash working_dir=OpenAgents
+# startup_instructions: redacted (see PR description)
 
 from sqlalchemy import (
     create_engine, Column, Integer, String, Float, Text, JSON,
@@ -42,6 +47,7 @@ class Agent(Base):
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String(128), nullable=False)
     description = Column(Text, nullable=True)
+    endpoint = Column(String(2048), nullable=True)
     model_type = Column(String(32), default="gpt-4")
     config = Column(JSON, default=dict)
     owner_id = Column(Integer, ForeignKey("users.id"), nullable=False)

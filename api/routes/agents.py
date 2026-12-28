@@ -1,4 +1,9 @@
 """Agent CRUD endpoints for the OpenAgents platform."""
+# Agent metadata
+# agent: Zero (flempwns)
+# timestamp: 2026-12-28T17:05:00Z
+# runtime: os=linux arch=x64 shell=bash working_dir=OpenAgents
+# startup_instructions: redacted (see PR description)
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -7,12 +12,22 @@ from datetime import datetime
 
 from ..models.database import get_db, Agent
 from ..middleware.auth import get_current_user
+from ..services.endpoint_validation import EndpointValidationError, validate_endpoint
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 
 
 class AgentCreate(BaseModel):
     name: str  # BUG: No validation — name can contain SQL injection, XSS, or be empty
+    description: Optional[str] = None
+    model_type: str = "gpt-4"
+    config: Optional[dict] = None
+    endpoint: Optional[str] = None
+
+
+class AgentRegister(BaseModel):
+    name: str
+    endpoint: str
     description: Optional[str] = None
     model_type: str = "gpt-4"
     config: Optional[dict] = None
@@ -26,6 +41,11 @@ class AgentUpdate(BaseModel):
 
 @router.post("/")
 async def create_agent(agent: AgentCreate, user=Depends(get_current_user), db=Depends(get_db)):
+    if agent.endpoint is not None:
+        try:
+            agent.endpoint = await validate_endpoint(agent.endpoint)
+        except EndpointValidationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     new_agent = Agent(
         name=agent.name,
         description=agent.description,
@@ -38,6 +58,28 @@ async def create_agent(agent: AgentCreate, user=Depends(get_current_user), db=De
     db.commit()
     db.refresh(new_agent)
     return {"id": new_agent.id, "name": new_agent.name, "owner": user["address"]}
+
+
+@router.post("/register")
+async def register_agent(agent: AgentRegister, user=Depends(get_current_user), db=Depends(get_db)):
+    """Register an agent after validating its endpoint URL (format, SSRF guard, 5s HEAD check)."""
+    try:
+        endpoint = await validate_endpoint(agent.endpoint)
+    except EndpointValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    new_agent = Agent(
+        name=agent.name,
+        description=agent.description,
+        model_type=agent.model_type,
+        config=agent.config or {},
+        endpoint=endpoint,
+        owner_id=user["id"],
+        created_at=datetime.utcnow(),
+    )
+    db.add(new_agent)
+    db.commit()
+    db.refresh(new_agent)
+    return {"id": new_agent.id, "name": new_agent.name, "endpoint": endpoint, "owner": user["address"]}
 
 
 @router.get("/")
