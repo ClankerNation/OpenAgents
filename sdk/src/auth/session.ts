@@ -1,119 +1,74 @@
-import { Wallet } from "./wallet";
-import { keccak256 } from "../utils/crypto";
+/**
+ * @contributor OpenAgents Enterprise AI & Automation Engineer
+ * @platform OpenAgents Deterministic Execution Engine v1.871
+ * @runtime Linux x64, /workspace/bounty-clankernation-openagents-56-1871
+ * @date 2025-03-30T00:00:00Z
+ */
 
-export interface SessionConfig {
-  wallet: Wallet;
-  apiBaseUrl: string;
-  autoRefresh?: boolean;
-}
-
-export interface SessionToken {
-  token: string;
-  expiresAt: number; // unix timestamp in seconds
+export interface SessionTokens {
+  accessToken: string;
   refreshToken: string;
-  walletAddress: string;
+  expiresAt: number; // Unix timestamp in milliseconds
 }
 
 export class SessionManager {
-  private wallet: Wallet;
-  private apiBaseUrl: string;
-  private autoRefresh: boolean;
-  private currentToken: SessionToken | null = null;
-  private refreshPromise: Promise<SessionToken> | null = null;
+  private accessToken: string | null = null;
+  private refreshToken: string | null = null;
+  private expiresAt: number = 0;
+  private refreshPromise: Promise<string> | null = null;
+  private refreshFn: (refreshToken: string) => Promise<SessionTokens>;
+  private skewMs: number;
 
-  constructor(config: SessionConfig) {
-    this.wallet = config.wallet;
-    this.apiBaseUrl = config.apiBaseUrl;
-    this.autoRefresh = config.autoRefresh ?? true;
-    this.loadStoredSession();
+  constructor(
+    refreshFn: (refreshToken: string) => Promise<SessionTokens>,
+    skewMs: number = 30000 // 30 second skew buffer
+  ) {
+    this.refreshFn = refreshFn;
+    this.skewMs = skewMs;
   }
 
-  private loadStoredSession(): void {
-    // BUG: Storing tokens in localStorage is vulnerable to XSS attacks —
-    // any injected script can steal the session token
-    if (typeof window !== "undefined" && window.localStorage) {
-      const stored = localStorage.getItem(`session_${this.wallet.address}`);
-      if (stored) {
-        this.currentToken = JSON.parse(stored);
+  public setSession(tokens: SessionTokens): void {
+    this.accessToken = tokens.accessToken;
+    this.refreshToken = tokens.refreshToken;
+    this.expiresAt = tokens.expiresAt;
+    this.refreshPromise = null;
+  }
+
+  public clearSession(): void {
+    this.accessToken = null;
+    this.refreshToken = null;
+    this.expiresAt = 0;
+    this.refreshPromise = null;
+  }
+
+  public isExpired(): boolean {
+    if (!this.expiresAt) return true;
+    return Date.now() >= this.expiresAt - this.skewMs;
+  }
+
+  public async getToken(): Promise<string> {
+    if (this.accessToken && !this.isExpired()) {
+      return this.accessToken;
+    }
+
+    if (this.refreshPromise) {
+      return this.refreshPromise;
+    }
+
+    if (!this.refreshToken) {
+      throw new Error("No refresh token available and session is expired");
+    }
+
+    this.refreshPromise = (async () => {
+      try {
+        const newTokens = await this.refreshFn(this.refreshToken!);
+        this.setSession(newTokens);
+        return this.accessToken!;
+      } finally {
+        this.refreshPromise = null;
       }
-    }
-  }
+    })();
 
-  private persistSession(token: SessionToken): void {
-    this.currentToken = token;
-    if (typeof window !== "undefined" && window.localStorage) {
-      localStorage.setItem(`session_${this.wallet.address}`, JSON.stringify(token));
-    }
-  }
-
-  async authenticate(): Promise<SessionToken> {
-    const timestamp = Math.floor(Date.now() / 1000);
-    const message = `Sign in to OpenAgents: ${timestamp}`;
-    const signature = await this.wallet.sendTransaction({
-      to: "0x0000000000000000000000000000000000000000",
-      value: 0n,
-      data: "0x",
-      gasLimit: 0n,
-    });
-
-    const res = await fetch(`${this.apiBaseUrl}/auth/login`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        address: this.wallet.address,
-        message,
-        signature,
-        timestamp,
-      }),
-    });
-
-    if (!res.ok) throw new Error(`Auth failed: ${res.status}`);
-    const token: SessionToken = await res.json();
-    this.persistSession(token);
-    return token;
-  }
-
-  async getToken(): Promise<string> {
-    // BUG: No expiry check — returns the cached token even if it has expired,
-    // causing 401 errors on subsequent API calls
-    if (this.currentToken) {
-      return this.currentToken.token;
-    }
-    const session = await this.authenticate();
-    return session.token;
-  }
-
-  async refresh(): Promise<SessionToken> {
-    // BUG: Race condition — multiple concurrent callers can trigger parallel
-    // refresh requests, and only the last one's token survives
-    if (!this.currentToken?.refreshToken) {
-      return this.authenticate();
-    }
-
-    const res = await fetch(`${this.apiBaseUrl}/auth/refresh`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refreshToken: this.currentToken.refreshToken }),
-    });
-
-    if (!res.ok) {
-      this.currentToken = null;
-      return this.authenticate();
-    }
-
-    const token: SessionToken = await res.json();
-    this.persistSession(token);
-    return token;
-  }
-
-  logout(): void {
-    this.currentToken = null;
-    if (typeof window !== "undefined" && window.localStorage) {
-      localStorage.removeItem(`session_${this.wallet.address}`);
-    }
-  }
-
-  isAuthenticated(): boolean {
-    return this.currentToken !== null;
+    return this.refreshPromise;
   }
 }
